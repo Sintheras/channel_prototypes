@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: MIT
+
+pragma solidity >=0.8.2 <0.9.0;
+
+contract PaymentChannel
+{
+    address private immutable _alice;
+    address private immutable _bob;
+
+    uint256 private _sequence;
+    uint256 private _timeoutDuration;
+    uint256 private _contestTimeout;
+
+    mapping(address => uint256) private _coinBalance;
+
+    ChannelState _state;
+
+    // States of channel's state machine
+    enum ChannelState {
+        Created,
+        Open,
+        Contesting,
+        Closed
+    }
+
+    constructor(address alice, address bob)
+    {
+        require(alice != address(0) && bob != address(0), "Participant address is 0.");
+        _alice = alice;
+        _bob = bob;
+        _state = ChannelState.Created;
+    }
+
+    function deposit(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external payable 
+    {
+        require(msg.value > 0, "Insufficient amount deposited.");
+        require(_state == ChannelState.Open);        
+
+        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
+        stateChange(sequence, coinsAlice, coinsBob);
+    }
+
+    function init(address contractAddr, uint256 timeoutDuration, bytes calldata sigAlice, bytes calldata sigBob) external
+    {        
+        require(contractAddr == address(this), "Incorrect contract address");
+        require(_timeoutDuration >= 1 hours);
+        require(_state == ChannelState.Created);
+
+        // signatures must sign (alice's address, bob's address, contract address, timeout duration)
+        bytes32 message = prefixed(keccak256(abi.encodePacked(_alice, _bob, contractAddr, timeoutDuration)));
+        require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice");
+        require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob");
+        
+        _sequence = 0;
+        
+        _coinBalance[_alice] = 0;
+        _coinBalance[_bob] = 0;
+        _contestTimeout = 0;
+
+        _timeoutDuration = timeoutDuration;
+        _contestTimeout = 0;
+
+        _state = ChannelState.Open;
+    }
+
+    function Update(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    {
+        require(_state == ChannelState.Open);
+        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
+        stateChange(sequence, coinsAlice, coinsBob);
+    }
+
+    function BilateralClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    {
+        require(_state == ChannelState.Open);
+
+        verify(sequence, contractAddr, coinsAlice, coinsBob, true, sigAlice, sigBob);
+        stateChange(sequence, coinsAlice, coinsBob);
+        close();
+    }
+
+    function UnilateralClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    {
+        require(_state == ChannelState.Open);
+        _contestTimeout = block.timestamp + _timeoutDuration;
+        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
+        stateChange(sequence, coinsAlice, coinsBob);
+        _state = ChannelState.Contesting;
+    }
+
+    function unilateralPayout() external 
+    {
+        require(_state == ChannelState.Contesting);
+        require(block.timestamp >= _contestTimeout);
+
+        close();
+    }
+
+    function contestClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    {
+        require(_state == ChannelState.Contesting);
+
+        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
+        stateChange(sequence, coinsAlice, coinsBob);
+        close();
+    }
+
+    /// Signature methods from https://docs.soliditylang.org/en/v0.8.7/solidity-by-example.html#creating-and-verifying-signatures
+    
+    function splitSignature(bytes memory sig)
+        internal
+        pure
+        returns (uint8 v, bytes32 r, bytes32 s)
+    {
+        require(sig.length == 65);
+
+        assembly {
+            // first 32 bytes, after the length prefix.
+            r := mload(add(sig, 32))
+            // second 32 bytes.
+            s := mload(add(sig, 64))
+            // final byte (first byte of the next 32 bytes).
+            v := byte(0, mload(add(sig, 96)))
+        }
+
+        return (v, r, s);
+    }
+
+    /// builds a prefixed hash to mimic the behavior of eth_sign.
+    function prefixed(bytes32 hash) internal pure returns (bytes32) {
+        return keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash));
+    }
+
+    function recoverSigner(bytes32 message, bytes memory sig) 
+        internal
+        pure
+        returns (address) 
+    {
+        (uint8 v, bytes32 r, bytes32 s) = splitSignature(sig);
+
+        return ecrecover(message, v, r, s);
+    }
+
+    /// End of signature methods
+
+    function verify(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bool isClose, bytes calldata sigAlice, bytes calldata sigBob) private view
+    {
+        // Sender must be channel participant
+        require(msg.sender == _alice || msg.sender == _bob, "Sender is not channel participant.");
+
+        // sequence must be larger than current _sequence
+        require(sequence > _sequence, "Sequence number invalid. Too low.");
+
+        // must be this contract
+        require (contractAddr == address(this), "Wrong contract address.");
+
+        // sum of coins must be smaller or equal contract balance, including deposited coins
+        // balance can be larger than all paid in coins, e.g. as target of a selfdestruct https://docs.soliditylang.org/en/latest/contracts.html
+        require(coinsAlice + coinsBob <= address(this).balance + msg.value, "Balances do not match coins in contract.");
+
+        // No negative balances
+        require(coinsAlice >= 0 && coinsBob >= 0, "Negative coin balances.");
+
+        // signatures must sign (sequence nonce, contract address, coins of Alice, coins of Bob, flag whether this is a bilateral close)
+        bytes32 message = prefixed(keccak256(abi.encodePacked(sequence, contractAddr, coinsAlice, coinsBob, isClose)));
+        require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice");
+        require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob");
+    }
+
+    function stateChange(uint256 sequence, uint256 coinsAlice, uint256 coinsBob) private
+    {
+        _sequence = sequence;
+        _coinBalance[_alice] = coinsAlice;
+        _coinBalance[_bob] = coinsBob;
+    }
+
+    function close() private 
+    {
+        (bool successA, bytes memory retA) = _alice.call{value : _coinBalance[_alice]}("");
+        (bool successB, bytes memory retB) = _bob.call{value : _coinBalance[_bob]}("");
+
+        require(successA, string.concat("Error sending coins to Alice: ", string(retA)));
+        require(successB, string.concat("Error sending coins to Bob: ", string(retB)));
+        _state = ChannelState.Closed;
+    }
+}
