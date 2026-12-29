@@ -4,6 +4,8 @@ pragma solidity >=0.8.2 <0.9.0;
 
 contract PaymentChannel
 {
+    event SequenceNonceChange(uint256 oldSequence, uint256 newSequence);
+
     address private immutable _alice;
     address private immutable _bob;
 
@@ -12,6 +14,9 @@ contract PaymentChannel
     uint256 private _contestTimeout;
 
     mapping(address => uint256) private _coinBalance;
+	
+	uint256 constant HALF_ORDER =
+    0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
     ChannelState _state;
 
@@ -43,7 +48,7 @@ contract PaymentChannel
     function init(address contractAddr, uint256 timeoutDuration, bytes calldata sigAlice, bytes calldata sigBob) external
     {        
         require(contractAddr == address(this), "Incorrect contract address");
-        require(_timeoutDuration >= 1 hours);
+        require(_timeoutDuration >= 3600 / 12); // 12 seconds per block. 1 hour: 3600 seconds.
         require(_state == ChannelState.Created);
 
         // signatures must sign (alice's address, bob's address, contract address, timeout duration)
@@ -82,7 +87,7 @@ contract PaymentChannel
     function UnilateralClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
         require(_state == ChannelState.Open);
-        _contestTimeout = block.timestamp + _timeoutDuration;
+        _contestTimeout = block.number + _timeoutDuration;
         verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
         _state = ChannelState.Contesting;
@@ -91,7 +96,7 @@ contract PaymentChannel
     function unilateralPayout() external 
     {
         require(_state == ChannelState.Contesting);
-        require(block.timestamp >= _contestTimeout);
+        require(block.number >= _contestTimeout);
 
         close();
     }
@@ -137,7 +142,8 @@ contract PaymentChannel
         returns (address) 
     {
         (uint8 v, bytes32 r, bytes32 s) = splitSignature(sig);
-
+		
+		require(uint256(s) <= HALF_ORDER, "invalid signature s"); // https://www.getfoundry.sh/forge/linting/ecrecover
         return ecrecover(message, v, r, s);
     }
 
@@ -158,8 +164,7 @@ contract PaymentChannel
         // balance can be larger than all paid in coins, e.g. as target of a selfdestruct https://docs.soliditylang.org/en/latest/contracts.html
         require(coinsAlice + coinsBob <= address(this).balance + msg.value, "Balances do not match coins in contract.");
 
-        // No negative balances
-        require(coinsAlice >= 0 && coinsBob >= 0, "Negative coin balances.");
+        // No negative balances, as coinsAlice and coinsBob are uint256
 
         // signatures must sign (sequence nonce, contract address, coins of Alice, coins of Bob, flag whether this is a bilateral close)
         bytes32 message = prefixed(keccak256(abi.encodePacked(sequence, contractAddr, coinsAlice, coinsBob, isClose)));
@@ -169,18 +174,23 @@ contract PaymentChannel
 
     function stateChange(uint256 sequence, uint256 coinsAlice, uint256 coinsBob) private
     {
+	    uint256 oldSequence = _sequence;
         _sequence = sequence;
         _coinBalance[_alice] = coinsAlice;
         _coinBalance[_bob] = coinsBob;
+		
+		emit SequenceNonceChange(oldSequence, sequence);
     }
 
     function close() private 
     {
+	    _state = ChannelState.Closed; // State Change before payment to avoid reentrancy attacks
+		
         (bool successA, bytes memory retA) = _alice.call{value : _coinBalance[_alice]}("");
         (bool successB, bytes memory retB) = _bob.call{value : _coinBalance[_bob]}("");
 
         require(successA, string.concat("Error sending coins to Alice: ", string(retA)));
         require(successB, string.concat("Error sending coins to Bob: ", string(retB)));
-        _state = ChannelState.Closed;
+        
     }
 }
