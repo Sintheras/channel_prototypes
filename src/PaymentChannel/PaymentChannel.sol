@@ -48,8 +48,8 @@ contract PaymentChannel
     function init(address contractAddr, uint256 timeoutDuration, bytes calldata sigAlice, bytes calldata sigBob) external
     {        
         require(contractAddr == address(this), "Incorrect contract address");
-        require(_timeoutDuration >= 3600 / 12); // 12 seconds per block. 1 hour: 3600 seconds.
-        require(_state == ChannelState.Created);
+        require(timeoutDuration >= 300, "Contestation period too low"); // 12 seconds per block. 1 hour: 3600 seconds => 300 blocks per hour. Require min contestation period of 1 hour.
+        require(_state == ChannelState.Created, "Initialization in wrong channel state");
 
         // signatures must sign (alice's address, bob's address, contract address, timeout duration)
         bytes32 message = prefixed(keccak256(abi.encodePacked(_alice, _bob, contractAddr, timeoutDuration)));
