@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-pragma solidity >=0.8.2 <0.9.0;
+pragma solidity >=0.8.2 <0.10.0;
 
 contract PaymentChannel
 {
@@ -22,10 +22,10 @@ contract PaymentChannel
 
     // States of channel's state machine
     enum ChannelState {
-        Created,
-        Open,
-        Contesting,
-        Closed
+        Created, // 0
+        Open, // 1
+        Contesting, // 2
+        Closed // 3
     }
 
     constructor(address alice, address bob)
@@ -43,6 +43,11 @@ contract PaymentChannel
 
         verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
+    }
+
+    function GetState() external view returns (uint256)
+    {
+        return uint256(_state);
     }
 
     function init(address contractAddr, uint256 timeoutDuration, bytes calldata sigAlice, bytes calldata sigBob) external
