@@ -119,7 +119,6 @@ contract PaymentChannel
     {
         require(_state == ChannelState.Contesting, "Channel not in contestation.");
         require(block.number >= _contestTimeout, "Contestation period not yet expired.");
-        require(msg.sender != _unilateralCloser);
 
         close();
     }
@@ -127,6 +126,7 @@ contract PaymentChannel
     function contestClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
         require(_state == ChannelState.Contesting, "Channel not in contestation.");
+        require(msg.sender != _unilateralCloser, "Channel cannot be closed by contester.");
 
         verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);

@@ -58,6 +58,19 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 		    assertEq(_bobWallet.addr.balance, 0);
 			assertChState(2, sequence, 150, 50);
 
+			// Contest by closer
+			{
+				uint256 aliceC = 50;
+				uint256 bobC = 150;
+				bytes memory m = abi.encodePacked(sequence, address(_channel), aliceC, bobC, false);
+		        bytes memory sigAlice = sign(_aliceWallet, m);
+		        bytes memory sigBob = sign(_bobWallet, m);
+
+			    vm.prank(_aliceWallet.addr);
+				vm.expectRevert("Channel cannot be closed by contester.");
+			    _channel.contestClose(sequence, address(_channel), aliceC, bobC, sigAlice, sigBob);
+			}
+
 			// Replay Attack
 			vm.expectRevert("Channel must be open.");
 			vm.prank(_aliceWallet.addr);
@@ -95,7 +108,7 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 			_channel.unilateralPayout();			
 			
 		}
-/*
+
 		
 		// Late contest
 		{
@@ -105,18 +118,9 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 
 			vm.prank(_aliceWallet.addr);
 			vm.expectRevert("Channel not in contestation.");			
-			_channel.contestClose(sequence + 1, address(_channel), 150, 50, sigAlice, sigBob);
-
-			vm.prank(_aliceWallet.addr);
-			_channel.payout();
-			vm.prank(_bobWallet.addr);
-			_channel.payout();
-
-			assertEq(_aliceWallet.addr.balance, 150);
-		    assertEq(_bobWallet.addr.balance, 50);
-			assertChState(3, sequence, 0, 0);		
+			_channel.contestClose(sequence + 1, address(_channel), 150, 50, sigAlice, sigBob);	
 		}
-		*/
+		
 	}
 
 	function test_contest() public
