@@ -25,14 +25,55 @@ abstract contract PaymentChannelTest is Test {
 
     function init(uint256 contestationPeriod) public
 	{
-	    bytes32 hash = prefixed(keccak256(abi.encodePacked(_aliceWallet.addr, _bobWallet.addr, address(_channel), contestationPeriod)));
-		(uint8 v_a, bytes32 r_a, bytes32 s_a) = vm.sign(_aliceWallet, hash);
-		bytes memory sig_alice = abi.encodePacked(r_a, s_a, v_a);
-		
-		(uint8 v_b, bytes32 r_b, bytes32 s_b) = vm.sign(_bobWallet, hash);
-		bytes memory sig_bob = abi.encodePacked(r_b, s_b, v_b);
+        bytes memory sig_alice = sign(_aliceWallet, abi.encodePacked(_aliceWallet.addr, _bobWallet.addr, address(_channel), contestationPeriod));		
+        bytes memory sig_bob = sign(_bobWallet, abi.encodePacked(_aliceWallet.addr, _bobWallet.addr, address(_channel), contestationPeriod));
 		
 	    _channel.init(address(_channel), contestationPeriod, sig_alice, sig_bob);
 	}
+
+    function sign(Vm.Wallet memory wallet, bytes memory data) internal pure returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(wallet.privateKey, prefixed(keccak256(data)));
+		return abi.encodePacked(r, s, v);
+    }
+
+    function deposit(Vm.Wallet memory payer, uint256 sequence, uint256 coins) public {
+        uint256 cAlice = _channel.GetCoinsAlice();
+        uint256 cBob = _channel.GetCoinsBob();
+
+        if (payer.addr == _aliceWallet.addr) {
+            vm.deal(_aliceWallet.addr, coins);
+            cAlice += coins;
+            vm.prank(_aliceWallet.addr);
+        } else if (payer.addr == _bobWallet.addr) {
+            vm.deal(_bobWallet.addr, coins);
+            cBob += coins;
+            vm.prank(_bobWallet.addr);
+        } else {
+            assert(false);
+        }
+
+        bytes memory m = abi.encodePacked(sequence, address(_channel), cAlice, cBob, false);
+		bytes memory sigAlice = sign(_aliceWallet, m);
+		bytes memory sigBob = sign(_bobWallet, m);
+
+        _channel.deposit{value : coins}(sequence, address(_channel), cAlice, cBob, sigAlice, sigBob);
+    }
+
+    function pay(Vm.Wallet memory sender, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public {
+			bytes memory m = abi.encodePacked(sequence, address(_channel), aliceCoins, bobCoins, false);
+		    bytes memory sigAlice = sign(_aliceWallet, m);
+		    bytes memory sigBob = sign(_bobWallet, m);
+
+			vm.prank(sender.addr);
+			_channel.Update(sequence, address(_channel), aliceCoins, bobCoins, sigAlice, sigBob);
+		}
+
+    function assertChState(uint256 state, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public view
+    {
+        assertEq(_channel.GetState(), state);
+		assertEq(_channel.GetCoinsAlice(), aliceCoins);
+        assertEq(_channel.GetCoinsBob(), bobCoins);
+        assertEq(_channel.GetSequence(), sequence);
+    }
 
 }

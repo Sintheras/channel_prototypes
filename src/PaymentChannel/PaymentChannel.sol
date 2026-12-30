@@ -73,8 +73,8 @@ contract PaymentChannel
 
         // signatures must sign (alice's address, bob's address, contract address, timeout duration)
         bytes32 message = prefixed(keccak256(abi.encodePacked(_alice, _bob, contractAddr, timeoutDuration)));
-        require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice");
-        require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob");
+        require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice.");
+        require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob.");
         
         _sequence = 0;
         
@@ -182,14 +182,14 @@ contract PaymentChannel
 
         // sum of coins must be smaller or equal contract balance, including deposited coins
         // balance can be larger than all paid in coins, e.g. as target of a selfdestruct https://docs.soliditylang.org/en/latest/contracts.html
-        require(coinsAlice + coinsBob <= address(this).balance + msg.value, "Balances do not match coins in contract.");
+        require(coinsAlice + coinsBob <= address(this).balance, "Balances do not match coins in contract.");
 
         // No negative balances, as coinsAlice and coinsBob are uint256
 
         // signatures must sign (sequence nonce, contract address, coins of Alice, coins of Bob, flag whether this is a bilateral close)
         bytes32 message = prefixed(keccak256(abi.encodePacked(sequence, contractAddr, coinsAlice, coinsBob, isClose)));
-        require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice");
-        require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob");
+        require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice.");
+        require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob.");
     }
 
     function stateChange(uint256 sequence, uint256 coinsAlice, uint256 coinsBob) private

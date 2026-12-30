@@ -1,0 +1,227 @@
+pragma solidity >=0.8.2 <0.10.0;
+
+import {Test} from "forge-std/Test.sol";
+import {Vm} from "forge-std/Vm.sol";
+import {PaymentChannel} from "../../src/PaymentChannel/PaymentChannel.sol";
+import {PaymentChannelTest} from "./PaymentChannelTest.sol";
+
+contract PaymentChannelEdgeTest is PaymentChannelTest {
+
+    function test_Compile() public pure {
+	    assertTrue(true);
+    }
+	
+	function test_ContestationPeriodEdgeCases() public {
+	
+		uint256 minPeriod = 300;
+		vm.expectRevert("Contestation period too low");
+		init(0);
+		
+		vm.expectRevert("Contestation period too low");
+		init(minPeriod - 1);
+		
+		init(minPeriod);
+	}
+
+	function test_pay() public {
+		init(600);
+
+		uint256 sequence = 0;
+
+		assertChState(1, 0, 0, 0);
+
+		deposit(_aliceWallet, ++sequence, 100);
+		deposit(_bobWallet, ++sequence, 100);
+
+		assertChState(1, sequence, 100, 100);
+
+		// Successful payments
+		pay(_aliceWallet, ++sequence, 150, 50);
+		assertChState(1, sequence, 150, 50);
+		
+		pay(_bobWallet, ++sequence, 50, 150);
+		assertChState(1, sequence, 50, 150);
+
+		// Payment by non-participant
+		vm.expectRevert("Sender is not channel participant.");
+		pay(vm.createWallet("charlie"), sequence + 1, 50, 150);
+		assertChState(1, sequence, 50, 150);
+
+		// Insufficient channel funds
+		vm.expectRevert("Balances do not match coins in contract.");
+		pay(_aliceWallet, sequence + 1, 51, 150);
+		assertChState(1, sequence, 50, 150);
+
+		// Sequence number does not increment
+		vm.expectRevert("Sequence number invalid. Too low.");
+		pay(_aliceWallet, sequence, 150, 150);
+		assertChState(1, sequence, 50, 150);
+		
+		// Sequence number too low
+		vm.expectRevert("Sequence number invalid. Too low.");
+		pay(_aliceWallet, 0, 150, 150);
+		assertChState(1, sequence, 50, 150);
+
+		// Invalid signature Alice
+		{
+			vm.expectRevert("Invalid Signature from Alice.");
+			bytes memory m = abi.encodePacked(sequence + 1, address(_channel), uint256(50),  uint256(150), false);
+		    bytes memory sigAlice = sign(_aliceWallet, abi.encodePacked(false));
+		    bytes memory sigBob = sign(_bobWallet, m);
+
+			vm.prank(_aliceWallet.addr);
+			_channel.Update(sequence + 1, address(_channel), 50,  150, sigAlice, sigBob);
+			assertChState(1, sequence, 50, 150);
+		}
+
+		// Invalid signature Bob
+		{
+			vm.expectRevert("Invalid Signature from Bob.");
+			bytes memory m = abi.encodePacked(sequence + 1, address(_channel), uint256(50),  uint256(150), false);
+		    bytes memory sigAlice = sign(_aliceWallet, m);
+		    bytes memory sigBob = sign(_bobWallet, abi.encodePacked(false));
+
+			vm.prank(_bobWallet.addr);
+			_channel.Update(sequence + 1, address(_channel), 50, 150,  sigAlice, sigBob);
+			assertChState(1, sequence, 50, 150);
+		}
+
+		// Replay attack
+		{
+			bytes memory m = abi.encodePacked(++sequence, address(_channel), uint256(50),  uint256(150), false);
+		    bytes memory sigAlice = sign(_aliceWallet, m);
+		    bytes memory sigBob = sign(_bobWallet, m);
+
+			vm.prank(_bobWallet.addr);
+			_channel.Update(sequence, address(_channel), 50, 150,  sigAlice, sigBob);
+			assertChState(1, sequence, 50, 150);
+
+			vm.expectRevert("Sequence number invalid. Too low.");
+			vm.prank(_bobWallet.addr);
+			_channel.Update(sequence, address(_channel), 50, 150,  sigAlice, sigBob);
+			assertChState(1, sequence, 50, 150);
+		}
+
+		// Wrong address
+		{
+			vm.expectRevert("Wrong contract address.");
+			address charlie = vm.createWallet("charlie").addr;
+			bytes memory m = abi.encodePacked(sequence + 1, charlie, uint256(50),  uint256(150), false);
+		    bytes memory sigAlice = sign(_aliceWallet, m);
+		    bytes memory sigBob = sign(_bobWallet, abi.encodePacked(false));
+
+			vm.prank(_bobWallet.addr);
+			_channel.Update(sequence + 1, charlie, 50, 150,  sigAlice, sigBob);
+			assertChState(1, sequence, 50, 150);
+		}
+	}
+
+	function test_deposit() public {
+		init(600);
+
+		assertEq(_channel.GetState(), 1);
+		assertEq(_channel.GetCoinsAlice(), 0);
+        assertEq(_channel.GetCoinsBob(), 0);
+        assertEq(_channel.GetSequence(), 0);
+
+		vm.deal(_aliceWallet.addr, 10);
+		vm.deal(_bobWallet.addr, 10);	
+
+		bytes memory m = abi.encodePacked(uint256(1), address(_channel), uint256(1), uint256(0), false);
+		bytes memory sigAlice = sign(_aliceWallet, m);
+		bytes memory sigBob = sign(_bobWallet, m);
+
+		// No coins deposited Alice
+		vm.prank(_aliceWallet.addr);
+		vm.expectRevert("Insufficient amount deposited.");
+		_channel.deposit{value : 0}(uint256(1), address(_channel), uint256(1), uint256(0), sigAlice, sigBob);
+
+		// No coins deposited Bob
+		vm.prank(_bobWallet.addr);
+		vm.expectRevert("Insufficient amount deposited.");
+		_channel.deposit{value : 0}(uint256(1), address(_channel), uint256(1), uint256(0), sigAlice, sigBob);
+
+		// Message by non-participant
+		vm.expectRevert("Sender is not channel participant.");
+		_channel.deposit{value : 1}(uint256(1), address(_channel), uint256(1), uint256(0), sigAlice, sigBob);
+
+		bytes memory m2 = abi.encodePacked(uint256(1), address(_channel), uint256(0), uint256(1), false);
+		bytes memory sig2Alice = sign(_aliceWallet, m2);
+		bytes memory sig2Bob = sign(_bobWallet, m2);
+
+		// Invalid signature from Alice
+		vm.expectRevert("Invalid Signature from Alice.");
+		vm.prank(_aliceWallet.addr);
+		_channel.deposit{value : 1}(uint256(1), address(_channel), uint256(1), uint256(0), sig2Alice, sigBob);
+
+		vm.expectRevert("Invalid Signature from Alice.");
+		vm.prank(_bobWallet.addr);
+		_channel.deposit{value : 1}(uint256(1), address(_channel), uint256(1), uint256(0), sig2Alice, sigBob);
+
+		// Invalid signature from Bob
+		vm.expectRevert("Invalid Signature from Bob.");
+		vm.prank(_aliceWallet.addr);
+		_channel.deposit{value : 1}(uint256(1), address(_channel), uint256(1), uint256(0), sigAlice, sig2Bob);
+
+		vm.expectRevert("Invalid Signature from Bob.");
+		vm.prank(_bobWallet.addr);
+		_channel.deposit{value : 1}(uint256(1), address(_channel), uint256(1), uint256(0), sigAlice, sig2Bob);
+
+		// Successful deposit from Alice
+		vm.prank(_aliceWallet.addr);
+		_channel.deposit{value : 1}(uint256(1), address(_channel), uint256(1), uint256(0), sigAlice, sigBob);
+
+		assertEq(_channel.GetState(), 1);
+		assertEq(_channel.GetCoinsAlice(), 1);
+        assertEq(_channel.GetCoinsBob(), 0);
+        assertEq(_channel.GetSequence(), 1);	
+
+		bytes memory m3 = abi.encodePacked(uint256(2), address(_channel), uint256(1), uint256(2), false);
+		bytes memory sig3Alice = sign(_aliceWallet, m3);
+		bytes memory sig3Bob = sign(_bobWallet, m3);
+
+		// Insufficient Channel funds
+		vm.prank(_bobWallet.addr);
+		vm.expectRevert("Balances do not match coins in contract.");
+		_channel.deposit{value : 1}(uint256(2), address(_channel), uint256(1), uint256(2), sig3Alice, sig3Bob);
+
+		// Successful deposit from Bob
+		vm.prank(_bobWallet.addr);
+		_channel.deposit{value : 2}(uint256(2), address(_channel), uint256(1), uint256(2), sig3Alice, sig3Bob);
+		assertEq(_channel.GetState(), 1);
+		assertEq(_channel.GetCoinsAlice(), 1);
+        assertEq(_channel.GetCoinsBob(), 2);
+        assertEq(_channel.GetSequence(), 2);
+
+		// Replay attack
+		vm.expectRevert("Sequence number invalid. Too low.");
+		vm.prank(_bobWallet.addr);
+		_channel.deposit{value : 2}(uint256(2), address(_channel), uint256(1), uint256(2), sig3Alice, sig3Bob);
+
+		// Submit old state
+		vm.expectRevert("Sequence number invalid. Too low.");
+		vm.prank(_aliceWallet.addr);
+		_channel.deposit{value : 1}(uint256(1), address(_channel), uint256(1), uint256(0), sigAlice, sigBob);
+
+		// Submit with low sequence number		
+		bytes memory m4 = abi.encodePacked(uint256(1), address(_channel), uint256(2), uint256(2), false);
+		bytes memory sig4Alice = sign(_aliceWallet, m4);
+		bytes memory sig4Bob = sign(_bobWallet, m4);
+
+        vm.expectRevert("Sequence number invalid. Too low.");
+		vm.prank(_aliceWallet.addr);
+		_channel.deposit{value : 1}(uint256(2), address(_channel), uint256(2), uint256(2), sig4Alice, sig4Bob);
+
+		// Submit to wrong contract
+		Vm.Wallet memory charlieWallet = vm.createWallet("charlie");
+
+		bytes memory m5 = abi.encodePacked(uint256(3), charlieWallet.addr, uint256(2), uint256(2), false);
+		bytes memory sig5Alice = sign(_aliceWallet, m5);
+		bytes memory sig5Bob = sign(_bobWallet, m5);
+
+        vm.expectRevert("Wrong contract address.");
+		vm.prank(_aliceWallet.addr);
+		_channel.deposit{value : 1}(uint256(3), charlieWallet.addr, uint256(2), uint256(2), sig5Alice, sig5Bob);
+	}
+
+}

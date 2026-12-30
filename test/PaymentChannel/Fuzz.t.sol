@@ -34,4 +34,44 @@ contract PaymentChannelFuzzTest is PaymentChannelTest {
         
 	}
 
+    function testFuzz_DepositFuzz(uint256 sequence, uint256 coins, bool isAlice, uint256 failure) public {
+        init(600);
+
+        uint256 coinsAlice = 0;
+        uint256 coinsBob = 0;
+        Vm.Wallet memory charlieWallet = vm.createWallet("charlie");
+        address contractAddr = charlieWallet.addr;
+
+        if (isAlice)
+        {
+            coinsAlice = coins;
+            vm.deal(_aliceWallet.addr, coins);
+        }
+        else
+        {
+            coinsBob = coins;            
+            vm.deal(_bobWallet.addr, coins);
+        }
+
+        if (failure % 4 != 0) contractAddr = address(_channel);
+
+		bytes memory m = abi.encodePacked(sequence, contractAddr, coinsAlice, coinsBob, false);
+		bytes memory sigAlice = (failure % 5 != 0) ? sign(_aliceWallet, m) : sign(charlieWallet, m);
+		bytes memory sigBob = (failure % 6 != 0) ? sign(_bobWallet, m) : sign(charlieWallet, m);
+
+        if (failure % 7 == 0)
+        {
+            vm.prank(charlieWallet.addr);
+        } else if (isAlice) {
+            vm.prank(_aliceWallet.addr);
+        } else {
+            vm.prank(_bobWallet.addr);
+        }
+
+        if (sequence < 1 || coins < 1 || failure % 4 == 0 || failure % 5 == 0 || failure % 6 == 0 || failure % 7 == 0) vm.expectRevert();        
+
+		_channel.deposit{value : coins}(sequence, contractAddr, coinsAlice, coinsBob, sigAlice, sigBob);
+        
+    }
+
 }
