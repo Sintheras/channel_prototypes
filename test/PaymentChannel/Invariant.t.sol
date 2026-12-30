@@ -13,9 +13,9 @@ contract PaymentChannelInvariantTest is Test {
         targetContract(address(handler));
 
         bytes4[] memory selectors = new bytes4[](3);
-        selectors[0] = PaymentChannelHandler.deposit.selector;
+        selectors[0] = PaymentChannelHandler.Hdeposit.selector;
         selectors[1] = PaymentChannelHandler.roll.selector;
-        selectors[2] = PaymentChannelHandler.pay.selector;
+        selectors[2] = PaymentChannelHandler.Hpay.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
     }
 

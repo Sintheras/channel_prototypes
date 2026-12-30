@@ -8,6 +8,7 @@ contract PaymentChannel
 
     address private immutable _alice;
     address private immutable _bob;
+    address private _unilateralCloser;
 
     uint256 private _sequence;
     uint256 private _timeoutDuration;
@@ -109,12 +110,14 @@ contract PaymentChannel
         require(_state == ChannelState.Open, "Channel must be open.");
         _contestTimeout = block.number + _timeoutDuration;
         _state = ChannelState.Contesting;
+        _unilateralCloser = msg.sender;
     }
 
     function unilateralPayout() external 
     {
         require(_state == ChannelState.Contesting, "Channel not in contestation.");
         require(block.number >= _contestTimeout, "Contestation period not yet expired.");
+        require(msg.sender != _unilateralCloser);
 
         close();
     }
@@ -126,6 +129,26 @@ contract PaymentChannel
         verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
         close();
+    }
+
+    function payout() public {
+        require (_state == ChannelState.Closed, "Payout only after channel closure.");
+
+        address sender = msg.sender;
+
+        // Sender must be channel participant
+        require(msg.sender == _alice || msg.sender == _bob, "Sender is not channel participant.");
+
+        uint256 coins = _coinBalance[sender];
+
+        // Sender must have coins in the channel
+        require(coins > 0);
+
+        _coinBalance[sender] = 0;
+		
+        (bool successA, bytes memory retA) = sender.call{value : coins}("");
+
+        require(successA, string.concat("Error sending coins to Alice: ", string(retA)));
     }
 
     /// Signature methods from https://docs.soliditylang.org/en/v0.8.7/solidity-by-example.html#creating-and-verifying-signatures
@@ -203,18 +226,6 @@ contract PaymentChannel
     function close() private 
     {
 	    _state = ChannelState.Closed; // State Change before payment to avoid reentrancy attacks
-
-        uint256 coinsAlice = _coinBalance[_alice];
-        uint256 coinsBob = _coinBalance[_bob];
-
-        _coinBalance[_alice] = 0;
-        _coinBalance[_bob] = 0;
-		
-        (bool successA, bytes memory retA) = _alice.call{value : coinsAlice}("");
-        (bool successB, bytes memory retB) = _bob.call{value : coinsBob}("");
-
-        require(successA, string.concat("Error sending coins to Alice: ", string(retA)));
-        require(successB, string.concat("Error sending coins to Bob: ", string(retB)));
         
     }
 }
