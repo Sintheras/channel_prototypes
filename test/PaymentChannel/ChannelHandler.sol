@@ -28,7 +28,7 @@ contract PaymentChannelHandler is PaymentChannelTest
     }
 
     function roll(uint256 x) public {
-        vm.roll(bound(x, 1, 10));
+        vm.roll(vm.getBlockNumber() + bound(x, 1, 10));
         _numCalls++;
     }
 
