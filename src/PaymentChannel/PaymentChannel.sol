@@ -108,6 +108,8 @@ contract PaymentChannel
     function UnilateralClose() external
     {
         require(_state == ChannelState.Open, "Channel must be open.");
+        // Sender must be channel participant
+        require(msg.sender == _alice || msg.sender == _bob, "Sender is not channel participant.");
         _contestTimeout = block.number + _timeoutDuration;
         _state = ChannelState.Contesting;
         _unilateralCloser = msg.sender;

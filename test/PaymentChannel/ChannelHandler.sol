@@ -92,11 +92,18 @@ contract PaymentChannelHandler is PaymentChannelTest
             unilateralPayout(sender);
         }
 
-        vm.prank(_aliceWallet.addr);
-		_channel.payout();
+        if (_channel.GetCoinsAlice() > 0) {
+            vm.prank(_aliceWallet.addr);
+		    _channel.payout();
+        }
 
-		vm.prank(_bobWallet.addr);
-		_channel.payout();
+        if (_channel.GetCoinsBob() > 0) {
+            vm.prank(_bobWallet.addr);
+		    _channel.payout();
+        }
+        
+
+		
         
     }
 }

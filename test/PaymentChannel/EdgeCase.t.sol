@@ -141,6 +141,7 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 		assertEq(_bobWallet.addr.balance, 0);
 
 		{
+			vm.prank(_aliceWallet.addr);
 			_channel.UnilateralClose();
 
 			assertEq(_aliceWallet.addr.balance, 0);
