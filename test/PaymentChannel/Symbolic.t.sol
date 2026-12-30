@@ -10,12 +10,12 @@ contract PaymentChannelSymbolicTest is Test {
 	Vm.Wallet _aliceWallet;
 	Vm.Wallet _bobWallet;
 
-function setUp() public {
-    _aliceWallet = vm.createWallet("alice");
-	_bobWallet = vm.createWallet("bob");
+    function setUp() public {
+        _aliceWallet = vm.createWallet("alice");
+	    _bobWallet = vm.createWallet("bob");
 
-    _channel = new PaymentChannel(_aliceWallet.addr, _bobWallet.addr);
-}
+        _channel = new PaymentChannel(_aliceWallet.addr, _bobWallet.addr);
+    }
 
     /// builds a prefixed hash to mimic the behavior of eth_sign. https://docs.soliditylang.org/en/v0.8.7/solidity-by-example.html#creating-and-verifying-signatures
     function prefixed(bytes32 hash) internal pure returns (bytes32) {
@@ -39,6 +39,8 @@ function setUp() public {
         bool pass = false;
         uint256 minPeriod = 300;
 
+        assert(_channel.GetState() == 0);
+
         try this.init(contestationPeriod) {
             pass = true;
             assert(_channel.GetState() == 1);
@@ -46,6 +48,10 @@ function setUp() public {
         catch {
             assert(_channel.GetState() == 0);
         }
+
+        assertEq(_channel.GetCoinsAlice(), 0);
+        assertEq(_channel.GetCoinsBob(), 0);
+        assertEq(_channel.GetSequence(), 0);
 
         assertEq(pass, contestationPeriod >= minPeriod);
     }

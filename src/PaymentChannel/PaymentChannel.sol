@@ -50,6 +50,21 @@ contract PaymentChannel
         return uint256(_state);
     }
 
+    function GetSequence() external view returns (uint256)
+    {
+        return uint256(_sequence);
+    }
+
+    function GetCoinsAlice() external view returns (uint256)
+    {
+        return uint256(_coinBalance[_alice]);
+    }
+
+    function GetCoinsBob() external view returns (uint256)
+    {
+        return uint256(_coinBalance[_bob]);
+    }
+
     function init(address contractAddr, uint256 timeoutDuration, bytes calldata sigAlice, bytes calldata sigBob) external
     {        
         require(contractAddr == address(this), "Incorrect contract address");
