@@ -38,8 +38,8 @@ contract PaymentChannel
 
     function deposit(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external payable 
     {
-        require(msg.value > 0, "Insufficient amount deposited.");
-        require(_state == ChannelState.Open);        
+        require(_state == ChannelState.Open, "Channel must be open.");
+        require(msg.value > 0, "Insufficient amount deposited.");        
 
         verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
@@ -90,40 +90,38 @@ contract PaymentChannel
 
     function Update(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
-        require(_state == ChannelState.Open);
+        require(_state == ChannelState.Open, "Channel must be open.");
         verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
     }
 
     function BilateralClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
-        require(_state == ChannelState.Open);
+        require(_state == ChannelState.Open, "Channel must be open.");
 
         verify(sequence, contractAddr, coinsAlice, coinsBob, true, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
         close();
     }
 
-    function UnilateralClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    function UnilateralClose() external
     {
-        require(_state == ChannelState.Open);
+        require(_state == ChannelState.Open, "Channel must be open.");
         _contestTimeout = block.number + _timeoutDuration;
-        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
-        stateChange(sequence, coinsAlice, coinsBob);
         _state = ChannelState.Contesting;
     }
 
     function unilateralPayout() external 
     {
-        require(_state == ChannelState.Contesting);
-        require(block.number >= _contestTimeout);
+        require(_state == ChannelState.Contesting, "Channel not in contestation.");
+        require(block.number >= _contestTimeout, "Contestation period not yet expired.");
 
         close();
     }
 
     function contestClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
-        require(_state == ChannelState.Contesting);
+        require(_state == ChannelState.Contesting, "Channel not in contestation.");
 
         verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
@@ -205,9 +203,15 @@ contract PaymentChannel
     function close() private 
     {
 	    _state = ChannelState.Closed; // State Change before payment to avoid reentrancy attacks
+
+        uint256 coinsAlice = _coinBalance[_alice];
+        uint256 coinsBob = _coinBalance[_bob];
+
+        _coinBalance[_alice] = 0;
+        _coinBalance[_bob] = 0;
 		
-        (bool successA, bytes memory retA) = _alice.call{value : _coinBalance[_alice]}("");
-        (bool successB, bytes memory retB) = _bob.call{value : _coinBalance[_bob]}("");
+        (bool successA, bytes memory retA) = _alice.call{value : coinsAlice}("");
+        (bool successB, bytes memory retB) = _bob.call{value : coinsBob}("");
 
         require(successA, string.concat("Error sending coins to Alice: ", string(retA)));
         require(successB, string.concat("Error sending coins to Bob: ", string(retB)));

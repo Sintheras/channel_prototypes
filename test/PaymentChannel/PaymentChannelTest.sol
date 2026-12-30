@@ -9,10 +9,12 @@ abstract contract PaymentChannelTest is Test {
 	
 	Vm.Wallet _aliceWallet;
 	Vm.Wallet _bobWallet;
+    Vm.Wallet _charlieWallet;
 
     function setUp() public {
         _aliceWallet = vm.createWallet("alice");
 	    _bobWallet = vm.createWallet("bob");
+        _charlieWallet = vm.createWallet("charlie");
 
         _channel = new PaymentChannel(_aliceWallet.addr, _bobWallet.addr);
     }
@@ -66,7 +68,36 @@ abstract contract PaymentChannelTest is Test {
 
 			vm.prank(sender.addr);
 			_channel.Update(sequence, address(_channel), aliceCoins, bobCoins, sigAlice, sigBob);
-		}
+	}
+
+    function bilateralClose(Vm.Wallet memory sender, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public {
+			bytes memory m = abi.encodePacked(sequence, address(_channel), aliceCoins, bobCoins, true);
+		    bytes memory sigAlice = sign(_aliceWallet, m);
+		    bytes memory sigBob = sign(_bobWallet, m);
+
+			vm.prank(sender.addr);
+			_channel.BilateralClose(sequence, address(_channel), aliceCoins, bobCoins, sigAlice, sigBob);
+	}
+
+    function unilateralClose(Vm.Wallet memory sender) public {
+			vm.prank(sender.addr);
+			_channel.UnilateralClose();
+	}
+
+    function contest(Vm.Wallet memory sender, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public {
+			bytes memory m = abi.encodePacked(sequence, address(_channel), aliceCoins, bobCoins, false);
+		    bytes memory sigAlice = sign(_aliceWallet, m);
+		    bytes memory sigBob = sign(_bobWallet, m);
+
+			vm.prank(sender.addr);
+			_channel.contestClose(sequence, address(_channel), aliceCoins, bobCoins, sigAlice, sigBob);
+	}
+
+    function unilateralPayout(Vm.Wallet memory sender) public
+    {
+        vm.prank(sender.addr);
+        _channel.unilateralPayout();
+    }
 
     function assertChState(uint256 state, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public view
     {
