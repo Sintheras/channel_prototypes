@@ -7,11 +7,11 @@ import {PaymentChannel} from "../../src/PaymentChannel/PaymentChannel.sol";
 abstract contract PaymentChannelTest is Test {
     PaymentChannel _channel;
 	
-	Vm.Wallet _aliceWallet;
-	Vm.Wallet _bobWallet;
+	Vm.Wallet public _aliceWallet;
+	Vm.Wallet public _bobWallet;
     Vm.Wallet _charlieWallet;
 
-    function setUp() public {
+    function setUp() public virtual {
         _aliceWallet = vm.createWallet("alice");
 	    _bobWallet = vm.createWallet("bob");
         _charlieWallet = vm.createWallet("charlie");
