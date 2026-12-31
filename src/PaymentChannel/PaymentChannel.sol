@@ -70,7 +70,7 @@ contract PaymentChannel
     {        
         require(contractAddr == address(this), "Incorrect contract address");
         require(timeoutDuration >= 300, "Contestation period too low"); // 12 seconds per block. 1 hour: 3600 seconds => 300 blocks per hour. Require min contestation period of 1 hour.
-        require(timeoutDuration <= 300 * 7 * 356, "Contestation period too large"); // at most 1 year
+        require(timeoutDuration <= 300 * 24 * 365, "Contestation period too large"); // at most 1 year
         require(_state == ChannelState.Created, "Initialization in wrong channel state");
 
         // signatures must sign (alice's address, bob's address, contract address, timeout duration)

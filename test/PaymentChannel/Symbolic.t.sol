@@ -11,6 +11,7 @@ contract PaymentChannelSymbolicTest is PaymentChannelTest {
     {
         bool pass = false;
         uint256 minPeriod = 300;
+        uint256 maxPeriod = 300 * 24 * 365;
 
         assert(_channel.GetState() == 0);
 
@@ -26,7 +27,7 @@ contract PaymentChannelSymbolicTest is PaymentChannelTest {
         assertEq(_channel.GetCoinsBob(), 0);
         assertEq(_channel.GetSequence(), 0);
 
-        assertEq(pass, contestationPeriod >= minPeriod);
+        assertEq(pass, contestationPeriod >= minPeriod && contestationPeriod <= maxPeriod);
     }
 
 }

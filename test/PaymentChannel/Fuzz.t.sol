@@ -10,16 +10,22 @@ contract PaymentChannelFuzzTest is PaymentChannelTest {
 	function testFuzz_ChannelInitFuzz(uint256 contestationPeriod) public {
 		
 		uint256 minPeriod = 300;
+        uint256 maxPeriod = 300 * 24 * 365;
         assertEq(_channel.GetState(), 0);
         
 		if (contestationPeriod < minPeriod)
         {
             vm.expectRevert("Contestation period too low");    
-        }     
+        }
+
+        if (contestationPeriod > maxPeriod)
+        {
+            vm.expectRevert("Contestation period too large");    
+        }  
 		
         init(contestationPeriod);
 
-        if (contestationPeriod < minPeriod)
+        if (contestationPeriod < minPeriod || contestationPeriod > maxPeriod)
         {
             assertEq(_channel.GetState(), 0);
         }
