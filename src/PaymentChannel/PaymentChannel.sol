@@ -37,12 +37,12 @@ contract PaymentChannel
         _state = ChannelState.Created;
     }
 
-    function deposit(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external payable 
+    function deposit(uint256 sequence, address contractAddr, uint256 chainId, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external payable 
     {
         require(_state == ChannelState.Open, "Channel must be open.");
         require(msg.value > 0, "Insufficient amount deposited.");        
 
-        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
+        verify(sequence, contractAddr, chainId, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
     }
 
@@ -70,10 +70,11 @@ contract PaymentChannel
     {        
         require(contractAddr == address(this), "Incorrect contract address");
         require(timeoutDuration >= 300, "Contestation period too low"); // 12 seconds per block. 1 hour: 3600 seconds => 300 blocks per hour. Require min contestation period of 1 hour.
+        require(timeoutDuration <= 300 * 7 * 356, "Contestation period too large"); // at most 1 year
         require(_state == ChannelState.Created, "Initialization in wrong channel state");
 
         // signatures must sign (alice's address, bob's address, contract address, timeout duration)
-        bytes32 message = prefixed(keccak256(abi.encodePacked(_alice, _bob, contractAddr, timeoutDuration)));
+        bytes32 message = prefixed(keccak256(abi.encodePacked(_alice, _bob, contractAddr, block.chainid, timeoutDuration)));
         require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice.");
         require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob.");
         
@@ -89,19 +90,19 @@ contract PaymentChannel
         _state = ChannelState.Open;
     }
 
-    function Update(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    function Update(uint256 sequence, address contractAddr, uint256 chainId, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
         require(_state == ChannelState.Open, "Channel must be open.");
-        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
+        verify(sequence, contractAddr, chainId, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
     }
 
-    function BilateralClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    function BilateralClose(uint256 sequence, address contractAddr, uint256 chainId, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
         require(_state == ChannelState.Open || _state == ChannelState.Contesting, "Channel must be open or contested.");
         if (_state == ChannelState.Contesting) require(msg.sender != _unilateralCloser, "Channel cannot be closed by contester.");
 
-        verify(sequence, contractAddr, coinsAlice, coinsBob, true, sigAlice, sigBob);
+        verify(sequence, contractAddr, chainId, coinsAlice, coinsBob, true, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
         close();
     }
@@ -124,12 +125,12 @@ contract PaymentChannel
         close();
     }
 
-    function contestClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
+    function contestClose(uint256 sequence, address contractAddr, uint256 chainId, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
         require(_state == ChannelState.Contesting, "Channel not in contestation.");
         require(msg.sender != _unilateralCloser, "Channel cannot be closed by contester.");
 
-        verify(sequence, contractAddr, coinsAlice, coinsBob, false, sigAlice, sigBob);
+        verify(sequence, contractAddr, chainId, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
         close();
     }
@@ -145,7 +146,7 @@ contract PaymentChannel
         uint256 coins = _coinBalance[sender];
 
         // Sender must have coins in the channel
-        require(coins > 0);
+        require(coins > 0, "No coins to payout");
 
         _coinBalance[sender] = 0;
 		
@@ -193,7 +194,7 @@ contract PaymentChannel
 
     /// End of signature methods
 
-    function verify(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bool isClose, bytes calldata sigAlice, bytes calldata sigBob) private view
+    function verify(uint256 sequence, address contractAddr, uint256 chainId, uint256 coinsAlice, uint256 coinsBob, bool isClose, bytes calldata sigAlice, bytes calldata sigBob) private view
     {
         // Sender must be channel participant
         require(msg.sender == _alice || msg.sender == _bob, "Sender is not channel participant.");
@@ -204,6 +205,9 @@ contract PaymentChannel
         // must be this contract
         require (contractAddr == address(this), "Wrong contract address.");
 
+        // must be correct chain
+        require (block.chainid == chainId, "Wrong chain id.");
+
         // sum of coins must be smaller or equal contract balance, including deposited coins
         // balance can be larger than all paid in coins, e.g. as target of a selfdestruct https://docs.soliditylang.org/en/latest/contracts.html
         require(coinsAlice + coinsBob <= address(this).balance, "Balances do not match coins in contract.");
@@ -211,7 +215,7 @@ contract PaymentChannel
         // No negative balances, as coinsAlice and coinsBob are uint256
 
         // signatures must sign (sequence nonce, contract address, coins of Alice, coins of Bob, flag whether this is a bilateral close)
-        bytes32 message = prefixed(keccak256(abi.encodePacked(sequence, contractAddr, coinsAlice, coinsBob, isClose)));
+        bytes32 message = prefixed(keccak256(abi.encodePacked(sequence, contractAddr, block.chainid, coinsAlice, coinsBob, isClose)));
         require(recoverSigner(message, sigAlice) == _alice, "Invalid Signature from Alice.");
         require(recoverSigner(message, sigBob) == _bob, "Invalid Signature from Bob.");
     }

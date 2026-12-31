@@ -55,7 +55,7 @@ contract PaymentChannelFuzzTest is PaymentChannelTest {
 
         if (failure % 4 != 0) contractAddr = address(_channel);
 
-		bytes memory m = abi.encodePacked(sequence, contractAddr, coinsAlice, coinsBob, false);
+		bytes memory m = abi.encodePacked(sequence, contractAddr, block.chainid, coinsAlice, coinsBob, false);
 		bytes memory sigAlice = (failure % 5 != 0) ? sign(_aliceWallet, m) : sign(charlieWallet, m);
 		bytes memory sigBob = (failure % 6 != 0) ? sign(_bobWallet, m) : sign(charlieWallet, m);
 
@@ -70,7 +70,7 @@ contract PaymentChannelFuzzTest is PaymentChannelTest {
 
         if (sequence < 1 || coins < 1 || failure % 4 == 0 || failure % 5 == 0 || failure % 6 == 0 || failure % 7 == 0) vm.expectRevert();        
 
-		_channel.deposit{value : coins}(sequence, contractAddr, coinsAlice, coinsBob, sigAlice, sigBob);
+		_channel.deposit{value : coins}(sequence, contractAddr, block.chainid, coinsAlice, coinsBob, sigAlice, sigBob);
         
     }
 

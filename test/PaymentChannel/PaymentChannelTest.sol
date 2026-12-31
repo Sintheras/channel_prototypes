@@ -27,8 +27,8 @@ abstract contract PaymentChannelTest is Test {
 
     function init(uint256 contestationPeriod) public
 	{
-        bytes memory sig_alice = sign(_aliceWallet, abi.encodePacked(_aliceWallet.addr, _bobWallet.addr, address(_channel), contestationPeriod));		
-        bytes memory sig_bob = sign(_bobWallet, abi.encodePacked(_aliceWallet.addr, _bobWallet.addr, address(_channel), contestationPeriod));
+        bytes memory sig_alice = sign(_aliceWallet, abi.encodePacked(_aliceWallet.addr, _bobWallet.addr, address(_channel), block.chainid, contestationPeriod));		
+        bytes memory sig_bob = sign(_bobWallet, abi.encodePacked(_aliceWallet.addr, _bobWallet.addr, address(_channel), block.chainid, contestationPeriod));
 		
 	    _channel.init(address(_channel), contestationPeriod, sig_alice, sig_bob);
 	}
@@ -54,29 +54,29 @@ abstract contract PaymentChannelTest is Test {
             assert(false);
         }
 
-        bytes memory m = abi.encodePacked(sequence, address(_channel), cAlice, cBob, false);
+        bytes memory m = abi.encodePacked(sequence, address(_channel), block.chainid, cAlice, cBob, false);
 		bytes memory sigAlice = sign(_aliceWallet, m);
 		bytes memory sigBob = sign(_bobWallet, m);
 
-        _channel.deposit{value : coins}(sequence, address(_channel), cAlice, cBob, sigAlice, sigBob);
+        _channel.deposit{value : coins}(sequence, address(_channel), block.chainid, cAlice, cBob, sigAlice, sigBob);
     }
 
     function pay(Vm.Wallet memory sender, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public {
-			bytes memory m = abi.encodePacked(sequence, address(_channel), aliceCoins, bobCoins, false);
+			bytes memory m = abi.encodePacked(sequence, address(_channel), block.chainid, aliceCoins, bobCoins, false);
 		    bytes memory sigAlice = sign(_aliceWallet, m);
 		    bytes memory sigBob = sign(_bobWallet, m);
 
 			vm.prank(sender.addr);
-			_channel.Update(sequence, address(_channel), aliceCoins, bobCoins, sigAlice, sigBob);
+			_channel.Update(sequence, address(_channel), block.chainid, aliceCoins, bobCoins, sigAlice, sigBob);
 	}
 
     function bilateralClose(Vm.Wallet memory sender, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public {
-			bytes memory m = abi.encodePacked(sequence, address(_channel), aliceCoins, bobCoins, true);
+			bytes memory m = abi.encodePacked(sequence, address(_channel), block.chainid, aliceCoins, bobCoins, true);
 		    bytes memory sigAlice = sign(_aliceWallet, m);
 		    bytes memory sigBob = sign(_bobWallet, m);
 
 			vm.prank(sender.addr);
-			_channel.BilateralClose(sequence, address(_channel), aliceCoins, bobCoins, sigAlice, sigBob);
+			_channel.BilateralClose(sequence, address(_channel), block.chainid, aliceCoins, bobCoins, sigAlice, sigBob);
 	}
 
     function unilateralClose(Vm.Wallet memory sender) public {
@@ -85,12 +85,12 @@ abstract contract PaymentChannelTest is Test {
 	}
 
     function contest(Vm.Wallet memory sender, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public {
-			bytes memory m = abi.encodePacked(sequence, address(_channel), aliceCoins, bobCoins, false);
+			bytes memory m = abi.encodePacked(sequence, address(_channel), block.chainid, aliceCoins, bobCoins, false);
 		    bytes memory sigAlice = sign(_aliceWallet, m);
 		    bytes memory sigBob = sign(_bobWallet, m);
 
 			vm.prank(sender.addr);
-			_channel.contestClose(sequence, address(_channel), aliceCoins, bobCoins, sigAlice, sigBob);
+			_channel.contestClose(sequence, address(_channel), block.chainid, aliceCoins, bobCoins, sigAlice, sigBob);
 	}
 
     function unilateralPayout(Vm.Wallet memory sender) public
