@@ -98,7 +98,8 @@ contract PaymentChannel
 
     function BilateralClose(uint256 sequence, address contractAddr, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external
     {
-        require(_state == ChannelState.Open, "Channel must be open.");
+        require(_state == ChannelState.Open || _state == ChannelState.Contesting, "Channel must be open or contested.");
+        if (_state == ChannelState.Contesting) require(msg.sender != _unilateralCloser, "Channel cannot be closed by contester.");
 
         verify(sequence, contractAddr, coinsAlice, coinsBob, true, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);

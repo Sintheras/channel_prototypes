@@ -19,6 +19,28 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 		init(minPeriod);
 	}
 
+	// Bilateral contest submitted, but unilateral contest transaction processed by ledger first
+	function test_unilateralBilateralContest() public
+	{
+		uint256 contestationDuration = 400;
+		uint256 sequence = 0;
+		init(contestationDuration);
+		deposit(_aliceWallet, ++sequence, 10);
+		deposit(_bobWallet, ++sequence, 10);
+
+		unilateralClose(_aliceWallet);
+		bilateralClose(_bobWallet, ++sequence, 1, 19);
+
+		vm.prank(_bobWallet.addr);
+		_channel.payout();	
+			
+		vm.prank(_aliceWallet.addr);
+		_channel.payout();
+
+		assertEq(_aliceWallet.addr.balance, 1);
+		assertEq(_bobWallet.addr.balance, 19);
+	}
+
 	function test_unilateralClose() public
 	{
 		uint256 contestationDuration = 400;
@@ -181,7 +203,7 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 	{
 		// Close before channel open
 		{
-			vm.expectRevert("Channel must be open.");
+			vm.expectRevert("Channel must be open or contested.");
 			bilateralClose(_aliceWallet, 1, 10, 10);
 		}
 
@@ -298,7 +320,7 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 			assertChState(3, sequence, 0, 0);
 
 			// Replay Attack
-			vm.expectRevert("Channel must be open.");
+			vm.expectRevert("Channel must be open or contested.");
 			vm.prank(_aliceWallet.addr);
 			_channel.BilateralClose(sequence, address(_channel), 50, 150, sigAlice, sigBob);
 		}
