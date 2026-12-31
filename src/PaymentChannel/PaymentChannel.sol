@@ -115,7 +115,7 @@ contract PaymentChannel
         _unilateralCloser = msg.sender;
     }
 
-    function unilateralPayout() external 
+    function expiredClose() external 
     {
         require(_state == ChannelState.Contesting, "Channel not in contestation.");
         require(block.number >= _contestTimeout, "Contestation period not yet expired.");

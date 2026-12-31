@@ -96,7 +96,7 @@ abstract contract PaymentChannelTest is Test {
     function unilateralPayout(Vm.Wallet memory sender) public
     {
         vm.prank(sender.addr);
-        _channel.unilateralPayout();
+        _channel.expiredClose();
     }
 
     function assertChState(uint256 state, uint256 sequence, uint256 aliceCoins, uint256 bobCoins) public view

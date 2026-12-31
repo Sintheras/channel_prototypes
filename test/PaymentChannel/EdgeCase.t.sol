@@ -80,17 +80,17 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 			// Attempt closure before end of contestation period
 			vm.expectRevert("Contestation period not yet expired.");
 			vm.prank(_aliceWallet.addr);
-			_channel.unilateralPayout();
+			_channel.expiredClose();
 
 			vm.roll(vm.getBlockNumber() + contestationDuration - 1);
 			vm.expectRevert("Contestation period not yet expired.");
 			vm.prank(_aliceWallet.addr);
-			_channel.unilateralPayout();			
+			_channel.expiredClose();			
 			
 			// Successful closure
 			vm.roll(vm.getBlockNumber() + 1);
 			vm.prank(_bobWallet.addr);
-			_channel.unilateralPayout();	
+			_channel.expiredClose();	
 			
 			vm.prank(_aliceWallet.addr);
 			_channel.payout();
@@ -105,7 +105,7 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 			// Replay Attack
 			vm.expectRevert("Channel not in contestation.");
 			vm.prank(_aliceWallet.addr);
-			_channel.unilateralPayout();			
+			_channel.expiredClose();			
 			
 		}
 
