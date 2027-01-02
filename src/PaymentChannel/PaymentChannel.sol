@@ -5,6 +5,8 @@ pragma solidity >=0.8.2 <0.10.0;
 contract PaymentChannel
 {
     event SequenceNonceChange(uint256 oldSequence, uint256 newSequence);
+    event BalanceDistributionChange(uint256 oldAlice, uint256 oldBob, uint256 newAlice, uint256 newBob);
+    event DepositedCoinsChange(uint256 oldDesposits, uint256 newDeposits);
 
     address private immutable _alice;
     address private immutable _bob;
@@ -40,10 +42,15 @@ contract PaymentChannel
     function deposit(uint256 sequence, address contractAddr, uint256 chainId, uint256 coinsAlice, uint256 coinsBob, bytes calldata sigAlice, bytes calldata sigBob) external payable 
     {
         require(_state == ChannelState.Open, "Channel must be open.");
-        require(msg.value > 0, "Insufficient amount deposited.");        
+        require(msg.value > 0, "Insufficient amount deposited.");  
+
+        uint256 oldDeposits = _coinBalance[address(this)];
+        _coinBalance[address(this)] += msg.value;      
 
         verify(sequence, contractAddr, chainId, coinsAlice, coinsBob, false, sigAlice, sigBob);
         stateChange(sequence, coinsAlice, coinsBob);
+
+        emit DepositedCoinsChange(oldDeposits, _coinBalance[address(this)]);
     }
 
     function GetState() external view returns (uint256)
@@ -145,10 +152,18 @@ contract PaymentChannel
 
         uint256 coins = _coinBalance[sender];
 
+        uint256 oldAlice = _coinBalance[_alice];
+        uint256 oldBob = _coinBalance[_bob];
+
         // Sender must have coins in the channel
         require(coins > 0, "No coins to payout");
 
         _coinBalance[sender] = 0;
+
+        uint256 newAlice = _coinBalance[_alice];
+        uint256 newBob = _coinBalance[_bob];
+
+        emit BalanceDistributionChange(oldAlice, oldBob, newAlice, newBob);
 		
         (bool successA, bytes memory retA) = sender.call{value : coins}("");
 
@@ -210,7 +225,7 @@ contract PaymentChannel
 
         // sum of coins must be smaller or equal contract balance, including deposited coins
         // balance can be larger than all paid in coins, e.g. as target of a selfdestruct https://docs.soliditylang.org/en/latest/contracts.html
-        require(coinsAlice + coinsBob <= address(this).balance, "Balances do not match coins in contract.");
+        require(coinsAlice + coinsBob <= _coinBalance[address(this)], "Balances do not match coins in contract.");
 
         // No negative balances, as coinsAlice and coinsBob are uint256
 
@@ -223,11 +238,14 @@ contract PaymentChannel
     function stateChange(uint256 sequence, uint256 coinsAlice, uint256 coinsBob) private
     {
 	    uint256 oldSequence = _sequence;
+        uint256 oldAlice = _coinBalance[_alice];
+        uint256 oldBob = _coinBalance[_bob];
         _sequence = sequence;
         _coinBalance[_alice] = coinsAlice;
         _coinBalance[_bob] = coinsBob;
 		
 		emit SequenceNonceChange(oldSequence, sequence);
+        emit BalanceDistributionChange(oldAlice, oldBob, _coinBalance[_alice], _coinBalance[_bob]);
     }
 
     function close() private 

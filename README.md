@@ -37,18 +37,18 @@ An exception to this is a unilateral closure of the channel which can be contest
 4. Update: Requires submission of a valid state update. Sets the channel's internal state to be equal to that state update.
 5. Closure: Close the channel
 ⋅⋅⋅⋅1. Bilateral closure by submitting a state update with the closeFlag set to true. The channel is set to state CLOSED.
-⋅⋅⋅⋅2. Unilateral closure submitted by one party and which does not require to be signed by both participants. Can be contested by the counterparty through submission of a state update with a higher sequence number compared to the sequence number stored in the channel's state. The channel is set to state CONTESTED.
+⋅⋅⋅⋅2. Unilateral closure submitted by one party and which does not require to be signed by both participants. Can be contested by the counterparty through submission of a state update with a higher sequence number compared to the sequence number stored in the channel's state. The channel is set to state CONTESTED. Note that the channel is closed with the latest state registered with it. Thus, a honest participant must submit their latest state using *Update* first.
 6. Expired close: If the cannel is in state CONTESTED and after expiration of the contestation period, the channel's state is set to CLOSED.
 6. Payout: If the channel is in state CLOSED, each party separately withdraws their funds.
 
 
 ### Assumptions
-- At least one party is acting honestly. Note that security properties are defined only for honest parties.
-- Both parties are always online and observe the blockchain for changes to the contract, notably for unilateral closures.
-- The contestation period is chosen such that it is larger than the time it requires for a party to (1) observe a unilateral closure, (2) create and submit a contestation transaction and have it be confirmed by the blockchain.
-- A signature can be forged with at most negligible probability.
+1. At least one party is acting honestly. Note that security properties are defined only for honest parties.
+2. Both parties are always online and observe the blockchain for changes to the contract, notably for unilateral closures.
+3. The contestation period is chosen such that it is larger than the time it requires for a party to (1) observe a unilateral closure, (2) create and submit a contestation transaction and have it be confirmed by the blockchain.
+4. A signature can be forged with at most negligible probability.
 
-- A honest user only signs state updates if the sequence number is larger than all previous sequence numbers and the sum of coin balances is not larger than the amount of coins deposited in the contract.
+5. A honest user only signs state updates if the sequence number is larger than all previous sequence numbers.
 
 ### Security Properties and Tests
 TODO
