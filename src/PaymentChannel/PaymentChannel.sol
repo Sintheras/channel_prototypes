@@ -6,7 +6,7 @@ contract PaymentChannel
 {
     event SequenceNonceChange(uint256 oldSequence, uint256 newSequence);
     event BalanceDistributionChange(uint256 oldAlice, uint256 oldBob, uint256 newAlice, uint256 newBob);
-    event DepositedCoinsChange(uint256 oldDesposits, uint256 newDeposits);
+    event DepositedCoinsChange(uint256 oldDeposits, uint256 newDeposits);
 
     address private immutable _alice;
     address private immutable _bob;
@@ -45,6 +45,8 @@ contract PaymentChannel
         require(msg.value > 0, "Insufficient amount deposited.");  
 
         uint256 oldDeposits = _coinBalance[address(this)];
+        // incorrect linter warning does not recognize emitted events below.
+        // forge-lint: disable-next-line(missing-events-access-control)
         _coinBalance[address(this)] += msg.value;      
 
         verify(sequence, contractAddr, chainId, coinsAlice, coinsBob, false, sigAlice, sigBob);
@@ -158,16 +160,15 @@ contract PaymentChannel
         // Sender must have coins in the channel
         require(coins > 0, "No coins to payout");
 
+        // incorrect linter warning does not recognize emitted events below.
+        // forge-lint: disable-next-line(missing-events-access-control)
         _coinBalance[sender] = 0;
 
-        uint256 newAlice = _coinBalance[_alice];
-        uint256 newBob = _coinBalance[_bob];
-
-        emit BalanceDistributionChange(oldAlice, oldBob, newAlice, newBob);
+        emit BalanceDistributionChange(oldAlice, oldBob, _coinBalance[_alice], _coinBalance[_bob]);
 		
-        (bool successA, bytes memory retA) = sender.call{value : coins}("");
+        (bool success, bytes memory ret) = sender.call{value : coins}("");
 
-        require(successA, string.concat("Error sending coins to Alice: ", string(retA)));
+        require(success, string.concat("Error sending coins to requester: ", string(ret)));
     }
 
     /// Signature methods from https://docs.soliditylang.org/en/v0.8.7/solidity-by-example.html#creating-and-verifying-signatures
@@ -223,9 +224,9 @@ contract PaymentChannel
         // must be correct chain
         require (block.chainid == chainId, "Wrong chain id.");
 
-        // sum of coins must be smaller or equal contract balance, including deposited coins
-        // balance can be larger than all paid in coins, e.g. as target of a selfdestruct https://docs.soliditylang.org/en/latest/contracts.html
-        require(coinsAlice + coinsBob <= _coinBalance[address(this)], "Balances do not match coins in contract.");
+        // sum of coins must be equal to deposited coins
+        // contract itself can contain more coins, e.g. as target of a selfdestruct https://docs.soliditylang.org/en/latest/contracts.html
+        require(coinsAlice + coinsBob == _coinBalance[address(this)], "Balances do not match coins in contract.");
 
         // No negative balances, as coinsAlice and coinsBob are uint256
 
@@ -241,6 +242,8 @@ contract PaymentChannel
         uint256 oldAlice = _coinBalance[_alice];
         uint256 oldBob = _coinBalance[_bob];
         _sequence = sequence;
+        // incorrect linter warning does not recognize emitted events below.
+        // forge-lint: disable-next-line(missing-events-access-control)
         _coinBalance[_alice] = coinsAlice;
         _coinBalance[_bob] = coinsBob;
 		

@@ -48,7 +48,7 @@ An exception to this is a unilateral closure of the channel which can be contest
 3. The contestation period is chosen such that it is larger than the time it requires for a party to (1) observe a unilateral closure, (2) create and submit a contestation transaction and have it be confirmed by the blockchain.
 4. A signature can be forged with at most negligible probability.
 
-5. A honest user only signs state updates if the sequence number is larger than all previous sequence numbers.
+5. A honest user only signs state updates that would be accepted by the contract from their point of view. This includes not signing states where the sequence number is too low or the sum of coin balances does not match the amount of coins deposited. 
 
 ### Security Properties and Tests
 TODO

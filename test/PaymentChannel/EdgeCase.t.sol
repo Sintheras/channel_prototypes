@@ -19,6 +19,26 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 		init(minPeriod);
 	}
 
+	function test_wrongSig() public {
+
+	}
+
+	function test_wrongContractChain() public {
+
+	}
+
+	function test_incorrectBalance() public
+	{
+		uint256 contestationDuration = 400;
+		uint256 sequence = 0;
+		init(contestationDuration);
+		deposit(_aliceWallet, ++sequence, 10);
+		deposit(_bobWallet, ++sequence, 10);
+
+		vm.expectRevert("Balances do not match coins in contract.");
+		pay(_aliceWallet, ++sequence, 5, 5);
+	}
+
 	// Bilateral contest submitted, but unilateral contest transaction processed by ledger first
 	function test_unilateralBilateralContest() public
 	{
@@ -127,8 +147,20 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 			// Replay Attack
 			vm.expectRevert("Channel not in contestation.");
 			vm.prank(_aliceWallet.addr);
-			_channel.expiredClose();			
-			
+			_channel.expiredClose();
+
+			// Further interactions must be disallowed
+			vm.expectRevert("Initialization in wrong channel state");
+			init(contestationDuration);
+
+			vm.expectRevert("Channel must be open.");
+			this.deposit(_aliceWallet, ++sequence, 100);
+
+			vm.expectRevert("Channel must be open.");
+		    this.deposit(_bobWallet, ++sequence, 100);
+
+			vm.expectRevert("Channel must be open.");
+			pay(_aliceWallet, ++sequence, 150, 50);
 		}
 
 		
@@ -195,7 +227,20 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 			// Replay Attack
 			vm.expectRevert("Channel not in contestation.");
 			vm.prank(_aliceWallet.addr);
-			_channel.contestClose(sequence, address(_channel), block.chainid, 50, 150, sigAlice, sigBob);			
+			_channel.contestClose(sequence, address(_channel), block.chainid, 50, 150, sigAlice, sigBob);
+
+			// Further interactions must be disallowed
+			vm.expectRevert("Initialization in wrong channel state");
+			init(contestationDuration);
+
+			vm.expectRevert("Channel must be open.");
+			this.deposit(_aliceWallet, ++sequence, 100);
+
+			vm.expectRevert("Channel must be open.");
+		    this.deposit(_bobWallet, ++sequence, 100);
+
+			vm.expectRevert("Channel must be open.");
+			pay(_aliceWallet, ++sequence, 150, 50);		
 		}
 	}
 
@@ -324,6 +369,19 @@ contract PaymentChannelEdgeTest is PaymentChannelTest {
 			vm.prank(_aliceWallet.addr);
 			_channel.BilateralClose(sequence, address(_channel), block.chainid, 50, 150, sigAlice, sigBob);
 		}
+
+		// Further interactions must be disallowed
+		vm.expectRevert("Initialization in wrong channel state");
+		init(400);
+
+		vm.expectRevert("Channel must be open.");
+		this.deposit(_aliceWallet, ++sequence, 100);
+
+		vm.expectRevert("Channel must be open.");
+		this.deposit(_bobWallet, ++sequence, 100);
+
+		vm.expectRevert("Channel must be open.");
+		pay(_aliceWallet, ++sequence, 150, 50);
 		
 	}
 

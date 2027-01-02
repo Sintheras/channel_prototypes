@@ -24,6 +24,10 @@ contract PaymentChannelInvariantTest is Test {
         assertEq(handler._ghostBalanceBob(), handler.GetChannel().GetCoinsBob());
     }
 
+    function invariant_SequenceNumber() public view {
+        assertEq(handler._ghostSequence(), handler.GetChannel().GetSequence());
+    }
+
     function afterInvariant() public {
         console.log("Invariant test finished", handler._numCalls());
         handler.close();

@@ -45,7 +45,7 @@ contract PaymentChannelHandler is PaymentChannelTest
         return _bobWallet.addr.balance;
     }
 
-    function Hdeposit(bool isAlice, uint256 coins, uint256 sequenceIncr) public {
+    function Hdeposit(bool isAlice, uint256 coins, uint256 sequenceIncr) virtual public {
         Vm.Wallet memory sender = isAlice ? _aliceWallet : _bobWallet;
         uint256 seqIncrement = bound(sequenceIncr, 1, 100);
         uint256 coinsDeposit = bound(coins, 1, 1 ether);
@@ -60,7 +60,7 @@ contract PaymentChannelHandler is PaymentChannelTest
         _numCalls++;
     }
 
-    function Hpay(bool isAlice, uint256 coins, uint256 sequenceIncr) public {
+    function Hpay(bool isAlice, uint256 coins, uint256 sequenceIncr) virtual public {
         if (isAlice && _channel.GetCoinsAlice() < 1) return;
         if (!isAlice && _channel.GetCoinsBob() < 1) return;
 
@@ -79,7 +79,7 @@ contract PaymentChannelHandler is PaymentChannelTest
         _numCalls++;
     }
 
-    function close() public {
+    function close() virtual public {
         Vm.Wallet memory sender = vm.randomBool() ? _aliceWallet : _bobWallet;
 
         if (vm.randomBool())
@@ -101,9 +101,5 @@ contract PaymentChannelHandler is PaymentChannelTest
             vm.prank(_bobWallet.addr);
 		    _channel.payout();
         }
-        
-
-		
-        
     }
 }
